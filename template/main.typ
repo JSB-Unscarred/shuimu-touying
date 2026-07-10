@@ -1,4 +1,4 @@
-// #import "@preview/shuimu-touying:0.4.0": *
+// #import "@preview/shuimu-touying:0.4.1": *
 #import "../lib.typ": *
 
 #show: shuimu-touying-theme.with(

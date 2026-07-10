@@ -5,7 +5,7 @@
 这是一个基于Stargazer Theme(https://touying-typ.github.io/zh/docs/themes/stargazer)二次开发的，参考了thubeamer(https://github.com/YangLaTeX/thubeamer)样式的touying模板。
 
 ## 效果预览
-![标题页](assets/thumbnail.webp)
+![标题页](assets/docs/title.webp)
 ![目录页](assets/docs/outline.webp)
 ![正文页](assets/docs/content.webp)
 ![参考文献页](assets/docs/references.webp)
@@ -17,7 +17,7 @@
 ### 方式一：使用 Typst Universe (推荐)
 
 ```typst
-#import "@preview/shuimu-touying:0.4.0": *
+#import "@preview/shuimu-touying:0.4.1": *
 ```
 
 ### 方式二：typst init命令
@@ -25,13 +25,13 @@
 在工作目录下新建终端，并运行以下命令：
 
 ```sh
-typst init @preview/shuimu-touying:0.4.0 my-slide
+typst init @preview/shuimu-touying:0.4.1 my-slide
 ```
 
 ## 基本示例
 
 ```typst
-#import "@preview/shuimu-touying:0.4.0": *
+#import "@preview/shuimu-touying:0.4.1": *
 
 #show: shuimu-touying-theme.with(
   config-info(
