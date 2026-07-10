@@ -745,7 +745,7 @@
             1fr,
             5em,
           ),
-          rows: (1.5em, auto),
+          rows: 1.5em,
           footer-cell(fill: self.colors.primary, if footer-reporter-content
             != none { footer-reporter-content }),
           footer-cell(fill: self.colors.primary, if footer-author-content
