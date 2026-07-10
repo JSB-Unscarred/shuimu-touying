@@ -31,9 +31,9 @@
   config-info(
     title: [报告主标题],
     subtitle: [报告副标题],
-    reporter: [*报告人姓名*],
-    author: [*作者姓名*],
-    supervisor: [*导师姓名*],
+    reporter: [报告人姓名],
+    author: [作者姓名],
+    supervisor: [导师姓名],
     date: datetime.today(),
     institution: [清华大学院系名称],
   ),

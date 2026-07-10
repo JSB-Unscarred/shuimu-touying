@@ -339,7 +339,11 @@
         role-label
       } else { [] }))
       for person in person-row {
-        grid-cells.push(text(fill: self.colors.neutral-darkest, person))
+        grid-cells.push(text(
+          fill: self.colors.primary,
+          weight: "bold",
+          person,
+        ))
       }
       grid-cells += ([],) * (max-person-columns - person-row.len())
 
