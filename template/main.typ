@@ -12,7 +12,7 @@
   // footer-deck-title: self => self.info.title,
   // footer-slide-counter: context utils.slide-counter.display() + " / " + utils.last-slide-number,
 
-  // 颜色自定义案例：不写时使用清华紫默认配色。
+  // 颜色自定义案例：默认使用清华紫默认配色。
   // theme-colors: shuimu-colors(
   //   primary: rgb("#660874"),
   //   primary-dark: rgb("#320439"),
@@ -20,7 +20,7 @@
   //   neutral-darkest: rgb("#000000"),
   // ),
 
-  // 字体自定义案例：不写时使用 Linux Libertine + Noto Serif CJK SC 等默认字体。
+  // 字体自定义案例：默认使用 Linux Libertine + Noto Serif CJK SC 等默认字体。
   // theme-fonts: shuimu-fonts(
   //   main: ("Linux Libertine", "Palatino", "Noto Serif CJK SC", "Songti SC"),
   //   body-size: 20pt,
@@ -31,11 +31,11 @@
   config-info(
     title: [报告主标题],
     subtitle: [报告副标题],
-    reporter: [*陈海翔*],
-    author: [*CHEN MASON*],
-    supervisor: [*蔡继明*],
+    reporter: [*报告人姓名*],
+    author: [*作者姓名*],
+    supervisor: [*导师姓名*],
     date: datetime.today(),
-    institution: [清华大学社科学院经济学研究所],
+    institution: [清华大学院系名称],
   ),
 )
 
@@ -47,28 +47,48 @@
 // #outline-slide(title: [目录])
 #outline-slide()
 
-= 研究背景
+// 下面的示例章节用于展示模板用法，正式写作时可以删除或替换。
+= 快速上手
 
-- #lorem(50)
+== 修改报告信息
+
+- 在 `config-info(...)` 中填写标题、作者、报告人、导师、日期和机构。
+- `#title-slide()` 会读取这些信息生成封面。
+- 需要临时覆盖封面信息时，可以写成 `#title-slide(title: [临时标题])`。
+
+== 编写页面结构
+
+- 使用一级标题 `= 章节名` 创建章节。
+- 使用二级标题 `== 页面标题` 创建普通正文页。
+- 目录页和顶部 mini-frame 导航会根据一级标题自动生成。
 
 // slide：手动创建普通页时使用；标题、页眉、页脚和对齐方式都可临时覆盖。
 // #slide(title: [手动页标题], align: top)[
 //   - 手动页内容
 // ]
+#slide(title: [手动页面示例], align: top)[
+  - 当标题层级不方便表达页面结构时，可以直接使用 `#slide(...)`。
+  - `align: top` 适合内容较多的页面；默认 `horizon` 更适合内容较少的页面。
+]
 
-= 研究内容
-== 研究计划
+= 常用组件
 
-- #lorem(150)
+== 普通正文页
+
+- 这里可以放段落、列表、引用和图表。
+- 正文默认使用模板设置的字体、字号、项目符号和页脚。
+- 文献引用可以直接写在正文中，例如 @cai1985。
+
+== 强调内容块
 
 // titled-block：带标题栏的内容块，适合公式、定理、定义或阶段性结论。
 // #titled-block(title: [示例块], [正文内容])
 #titled-block(
-  title: [无编号公式],
-  [$ e^(pi i)+1=0 $],
+  title: [结论示例],
+  [这里放需要强调的公式、定义、结论或阶段性进展。],
 )
 
-== 工作进度
+== 公式与编号
 
 // 设置*全局*公式编号格式为 (1)，(2)，...
 // 也就是说在这个命令之后的公式都会带上编号，可以随意调整这个命令的位置
@@ -76,7 +96,7 @@
 
 #titled-block(
   title: [有编号公式],
-  [$ 0+0=0 $],
+  [$ e^(pi i) + 1 = 0 $],
 )
 
 #titled-block(
@@ -91,21 +111,17 @@
   [$ 2+2=4 $],
 )
 
-// focus-slide：强调页或 Q&A 页，不计入幻灯片页码。
-// #focus-slide([Q&A])
-#focus-slide([Wake Up!])
-
-= 后期安排
-
-== 问题与解决方案
+= 收尾页面
 
 // new-section-slide：章节页；通常设置 display-section-slides: true 后自动调用。
 // #new-section-slide(title: [章节标题])[
 //   章节说明
 // ]
 
-- #lorem(50)@cai1985
-- #lorem(50)
+== 参考文献
+
+- 使用 `@引用键` 插入文献引用，例如 @cai1985。
+- `#bibliography(...)` 会读取 `refs.bib` 并生成参考文献页。
 
 #set align(top) // 参考文献部分应该顶部对齐
 #bibliography(
@@ -115,7 +131,7 @@
   style: "gb-7714-2015-numeric", // 引文样式
 )
 
+// focus-slide：强调页或 Q&A 页，不计入幻灯片页码。
+// #focus-slide([Q&A])
 #focus-slide([
-  向大家致敬！
-
   Q&A])
