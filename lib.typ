@@ -524,24 +524,26 @@
     std.align(center + horizon, {
       let fonts = self.store.fonts
 
-      set text(
+      let section-title = if title != auto {
+        title
+      } else {
+        utils.display-current-heading(level: 1)
+      }
+      text(
         fill: self.colors.primary,
         weight: "bold",
         size: fonts.section-title-size,
+        section-title,
       )
-
-      if title != auto {
-        title
-        if section-slide-body != none {
-          parbreak()
-          v(0.5em)
-          set text(size: fonts.section-body-size)
-          section-slide-body
-        }
-      } else if section-slide-body != none {
-        section-slide-body
-      } else {
-        utils.display-current-heading(level: 1)
+      if section-slide-body != none {
+        parbreak()
+        v(0.5em)
+        text(
+          fill: self.colors.primary,
+          weight: "bold",
+          size: fonts.section-body-size,
+          section-slide-body,
+        )
       }
     }),
   )
