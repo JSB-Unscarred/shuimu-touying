@@ -126,7 +126,7 @@
 #set align(top) // 参考文献部分应该顶部对齐
 #bibliography(
   "refs.bib",
-  title: "参考文献", // 参考文献部分的标题
+  title: none, // 已手写 `== 参考文献` 作为页标题，避免重复生成标题影响导航。
   full: true, // 是否包括给定参考文献文件中的所有作品，即使它们在文档中没有被引用
   style: "gb-7714-2015-numeric", // 引文样式
 )
