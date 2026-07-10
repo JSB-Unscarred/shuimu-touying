@@ -57,6 +57,12 @@
 
 /// 基础视觉组件
 
+/// Shuimu 主题列表标记：复用 Touying knob marker，并按默认正文字体做视觉垂直对齐。
+#let _shuimu-list-marker(primary: rgb("#005bac")) = move(
+  dy: -0.7em,
+  components.knob-marker(primary: primary),
+)
+
 /// 渲染带标题栏的内容块，用于公式、定理、定义等需要被强调的内容。
 #let _render-titled-block(self: none, title: none, body) = {
   block(
@@ -651,7 +657,7 @@
     config-methods(
       init: (self: none, body) => {
         set text(font: fonts.main, size: fonts.body-size)
-        set list(marker: components.knob-marker(primary: self.colors.primary))
+        set list(marker: _shuimu-list-marker(primary: self.colors.primary))
         show figure.caption: set text(size: fonts.caption-size)
         show footnote.entry: set text(size: fonts.footnote-size)
         show heading: set text(fill: self.colors.primary, weight: "black")
