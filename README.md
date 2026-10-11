@@ -63,7 +63,7 @@ typst init @preview/shuimu-touying:0.5.0 my-slide
 | `theme-colors` | `shuimu-colors()` | 颜色，见下文。 |
 | `theme-fonts` | `shuimu-fonts()` | 字体与字号，见下文。 |
 | `display-section-slides` | `false` | 是否在每个一级标题处自动插入章节页。 |
-| `header-title` | `auto` | 标题栏文字。`auto` 为当前标题，还没有标题的页面不显示标题栏；`none` 为不显示。 |
+| `header-title` | `auto` | 标题栏文字，可以是内容或 `self => ...` 函数。`auto` 为当前标题，还没有标题的页面不显示标题栏；`none` 为不显示。 |
 | `footer-reporter` | `self => self.info.at("reporter", default: none)` | 页脚第一栏。 |
 | `footer-author` | `self => self.info.author` | 页脚第二栏。 |
 | `footer-deck-title` | 短标题，未设置时为标题 | 页脚第三栏。 |

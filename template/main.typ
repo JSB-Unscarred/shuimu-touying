@@ -7,7 +7,7 @@
   // lang: "zh", // 文档语言，英文报告改为 "en"
   // align: horizon, // 正文页的默认对齐方式
   // display-section-slides: false, // 是否在每个一级标题处自动插入章节页
-  // header-title: auto, // 标题栏文字：auto 为当前标题，none 为不显示
+  // header-title: auto, // 标题栏文字，也可以是 self => ... 函数：auto 为当前标题，none 为不显示
   // footer-reporter: self => self.info.at("reporter", default: none), // 页脚第一栏，none 时收起
   // footer-author: self => self.info.author, // 页脚第二栏
   // footer-deck-title: self => if self.info.short-title == auto { self.info.title } else { self.info.short-title }, // 页脚第三栏
@@ -40,7 +40,7 @@
   //   footnote-size: 0.6em, // 脚注
   // ),
 
-  // config-common(datetime-format: "[year]年[month padding:none]月[day padding:none]日"), // 日期格式
+  // config-common(datetime-format: "[year]年[month padding:none]月[day padding:none]日"), // 日期格式示例，默认 auto
 
   config-info(
     title: [报告主标题],
