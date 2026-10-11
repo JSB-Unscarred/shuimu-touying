@@ -1,27 +1,32 @@
-// ShuimuTouying
-// a THU Touying theme.
-// Authors: Mason Chen
-// Inspired by Stargazer theme
+// shuimu-touying：清华紫配色的 Touying 幻灯片主题，版式参考 thubeamer。
+// 派生自 Touying 的 Stargazer 主题（MIT），版权声明见 NOTICE。
+// Author: Mason Chen
 
-#import "@preview/touying:0.7.4": *
+#import "@preview/touying:0.8.0": *
 
 
-/// 主题颜色配置。
+// ───── 主题配置 ─────
+
+/// 主题配色。primary-dark 为 auto 时由 primary 加深得到。
 #let shuimu-colors(
   primary: rgb("#660874"),
-  primary-dark: rgb("#320439"),
+  primary-dark: auto,
   neutral-lightest: rgb("#ffffff"),
   neutral-darkest: rgb("#000000"),
 ) = (
   primary: primary,
-  primary-dark: primary-dark,
+  primary-dark: if primary-dark == auto { primary.darken(50%) } else {
+    primary-dark
+  },
   neutral-lightest: neutral-lightest,
   neutral-darkest: neutral-darkest,
 )
 
-/// 主题字体与字号配置。
+/// 主题字体与字号。字号是相对正文的 em 值，outline-number-size 相对目录文字。
 #let shuimu-fonts(
-  main: ("Linux Libertine", "Palatino", "Noto Serif CJK SC", "Songti SC"),
+  main: ("Libertinus Serif", "Noto Serif CJK SC"),
+  mono: "DejaVu Sans Mono",
+  math: "New Computer Modern Math",
   body-size: 20pt,
   navigation-size: 0.7em,
   title-slide-title-size: 1.2em,
@@ -38,6 +43,8 @@
   header-title-size: 1.3em,
 ) = (
   main: main,
+  mono: mono,
+  math: math,
   body-size: body-size,
   navigation-size: navigation-size,
   title-slide-title-size: title-slide-title-size,
@@ -55,221 +62,285 @@
 )
 
 
-/// 基础视觉组件
+// ───── 内部工具 ─────
 
-/// Shuimu 主题列表标记：复用 Touying knob marker，并按默认正文字体做视觉垂直对齐。
-#let _shuimu-list-marker(primary: rgb("#005bac")) = move(
-  dy: -0.7em,
-  components.knob-marker(primary: primary),
+/// 把单个值包成数组。
+#let _to-array(value) = if type(value) == array { value } else { (value,) }
+
+/// 把多人姓名连成一段文字，分隔符随 text.lang 变化。
+#let _join-names(names) = context names.join(
+  if text.lang == "zh" { "、" } else { ", " },
 )
 
-/// 渲染带标题栏的内容块，用于公式、定理、定义等需要被强调的内容。
-#let _render-titled-block(self: none, title: none, body) = {
-  block(
-    breakable: false,
-    grid(
-      columns: 1,
-      row-gutter: 0pt,
-
-      // 顶部标题栏
-      block(
-        fill: self.colors.primary,
-        width: 100%,
-        radius: (top: 6pt),
-        inset: (top: 0.4em, bottom: 0.3em, left: 0.5em, right: 0.5em),
-        text(fill: self.colors.neutral-lightest, weight: "bold", title),
-      ),
-
-      // 连接标题栏和内容区的渐变分割线
-      rect(
-        fill: gradient.linear(
-          self.colors.primary,
-          self.colors.primary.lighten(90%),
-          angle: 90deg,
-        ),
-        width: 100%,
-        height: 4pt,
-      ),
-
-      // 内容区
-      block(
-        fill: self.colors.primary.lighten(90%),
-        width: 100%,
-        radius: (bottom: 6pt),
-        inset: (top: 0.4em, bottom: 0.5em, left: 0.5em, right: 0.5em),
-        body,
-      ),
-    ),
-  )
+/// 主色背景上的文字样式：浅色文字；strong（Touying 默认渲染为主色 alert）和标题不再染成主色。
+#let _on-primary(self, body) = {
+  set text(fill: self.colors.neutral-lightest)
+  show strong: it => text(weight: "bold", it.body)
+  show heading: set text(fill: self.colors.neutral-lightest)
+  body
 }
 
-/// 带标题栏的内容块，可在正文页中强调公式、定理、定义或阶段性结论。
-#let titled-block(title: none, body) = touying-fn-wrapper(
-  _render-titled-block.with(
-    title: title,
-    body,
+/// 列表标记：径向渐变的小圆点，相对基线上移居中。
+#let _list-marker(primary) = box(
+  baseline: -0.1em,
+  circle(
+    radius: 0.25em,
+    fill: gradient.radial(
+      primary.lighten(100%),
+      primary.darken(40%),
+      focal-center: (30%, 30%),
+    ),
   ),
 )
 
-/// 收集 mini-frame 和目录页使用的章节导航数据。
-///
-/// 返回值中的每个章节包含：
-/// - heading-title: 一级标题内容。
-/// - heading-location: 一级标题位置，用于链接回章节起点。
-/// - slide-markers: 该章节下可导航的物理页标记，已排除 focus-slide 与 Touying skip 页。
-#let _collect-navigation-sections() = {
-  let section-headings = query(heading.where(level: 1, outlined: true))
 
-  if section-headings.len() == 0 {
-    ()
-  } else {
-    let focus-slide-skip-pages = query(<touying-skip-dot>).map(s => s
-      .location()
-      .page())
-    let touying-skip-pages = query(<touying:skip>).map(s => s.location().page())
-    let skipped-pages = focus-slide-skip-pages + touying-skip-pages
-    let heading-pages = section-headings.map(heading => heading
-      .location()
-      .page())
-    let slide-marker-locations = query(<touying-slide-page>).map(
-      marker => marker.location(),
+// ───── 内容块 ─────
+
+/// 渲染 titled-block：标题栏、渐变分隔线和内容区。内容区固定用正文颜色，放在焦点页里也能看清。
+#let _render-titled-block(self: none, title: none, body) = {
+  let body-fill = self.colors.primary.lighten(90%)
+  let title-bar = if title != none {
+    (
+      block(
+        width: 100%,
+        fill: self.colors.primary,
+        radius: (top: 6pt),
+        inset: (top: 0.4em, bottom: 0.3em, x: 0.5em),
+        _on-primary(self, text(weight: "bold", title)),
+      ),
+      rect(
+        width: 100%,
+        height: 4pt,
+        fill: gradient.linear(self.colors.primary, body-fill, angle: 90deg),
+      ),
     )
-    let slide-pages = slide-marker-locations.map(location => location.page())
-    let known-pages = heading-pages + skipped-pages + slide-pages
-    let last-known-page = calc.max(..known-pages)
-    let navigation-sections = ()
-
-    for (section-index, heading) in section-headings.enumerate() {
-      let section-start-page = heading.location().page()
-      let section-end-page = if section-index + 1 < section-headings.len() {
-        section-headings.at(section-index + 1).location().page()
-      } else {
-        last-known-page + 1
-      }
-
-      navigation-sections.push((
-        heading-title: heading.body,
-        heading-location: heading.location(),
-        slide-markers: slide-marker-locations
-          .filter(location => (
-            section-start-page <= location.page()
-              and location.page() < section-end-page
-          ))
-          .filter(location => location.page() not in skipped-pages)
-          .map(location => (page: location.page(), location: location)),
-      ))
-    }
-
-    navigation-sections
   }
-}
-
-
-/// Mini-frames 导航栏
-#let _render-mini-frame-navigation(self: none) = {
-  let navigation-background = self.colors.primary-dark
-  let navigation-text-color = self.colors.neutral-lightest
-  let fonts = self.store.fonts
-
-  context {
-    let navigation-sections = _collect-navigation-sections()
-    let current-page = here().page()
-
-    // 当前章节是起始页不晚于当前页的最后一个一级标题。
-    let current-section-index = -1
-    for (section-index, section) in navigation-sections.enumerate() {
-      if section.heading-location.page() <= current-page {
-        current-section-index = section-index
-      }
-    }
-
+  block(breakable: false, stack(
+    ..title-bar,
     block(
       width: 100%,
-      fill: navigation-background,
-      inset: (top: 0.6em, bottom: 0.4em, x: 2em),
+      fill: body-fill,
+      radius: if title == none { 6pt } else { (bottom: 6pt) },
+      inset: (top: 0.4em, bottom: 0.5em, x: 0.5em),
       {
-        set text(size: fonts.navigation-size)
-        set align(left + horizon)
-
-        grid(
-          columns: navigation-sections.map(_ => auto),
-          column-gutter: 1.5em,
-
-          ..navigation-sections
-            .enumerate()
-            .map(((section-index, section)) => {
-              let is-current-section = (section-index == current-section-index)
-
-              // 激活章节用实色，非激活章节降低透明度。
-              let navigation-item-color = if is-current-section {
-                navigation-text-color
-              } else {
-                navigation-text-color.transparentize(60%)
-              }
-
-              let section-title-link = link(
-                section.heading-location,
-                text(
-                  fill: navigation-item-color,
-                  weight: "bold",
-                  section.heading-title,
-                ),
-              )
-
-              let slide-dot-links = if section.slide-markers.len() > 0 {
-                stack(
-                  dir: ltr,
-                  spacing: 4pt,
-                  ..section.slide-markers.map(slide-marker => {
-                    let is-current-slide-marker = (
-                      slide-marker.page == current-page
-                    )
-
-                    link(
-                      slide-marker.location,
-                      box(
-                        circle(
-                          radius: 2.5pt,
-                          stroke: (
-                            paint: navigation-item-color,
-                            thickness: 0.8pt,
-                          ),
-                          fill: if is-current-slide-marker {
-                            navigation-item-color
-                          } else {
-                            none
-                          },
-                        ),
-                      ),
-                    )
-                  }),
-                )
-              } else {
-                v(5pt)
-              }
-
-              stack(
-                dir: ttb,
-                spacing: 0.4em,
-                section-title-link,
-                slide-dot-links,
-              )
-            })
-        )
+        set text(fill: self.colors.neutral-darkest)
+        body
       },
+    ),
+  ))
+}
+
+/// 带标题栏的内容块。内容以位置参数交给 touying-fn-wrapper-raw，Touying 才会解析其中的动画；标题不解析。
+#let titled-block(title: none, body) = touying-fn-wrapper-raw(
+  _render-titled-block.with(title: title),
+  body,
+)
+
+
+// ───── mini-frame 导航 ─────
+
+/// 收集导航栏和目录页用的章节数据，返回 (heading, start, end, slides) 数组，slides 为 (start, end)，
+/// 均为不含 end 的页码区间。
+/// 章节由进入目录的一级标题和带 <touying:unoutlined>/<touying:hidden> 的一级标题划分（只返回前者），
+/// 其他不进目录的一级标题（如 #outline() 自带的）不参与划分。
+/// 带 <shuimu-nav-slide> 标记的幻灯片各对应一个圆点，区间到下一张幻灯片为止，动画子页和续页共用。
+#let _collect-navigation-sections() = {
+  let slide-starts = query(<touying-metadata>)
+    .filter(it => (
+      type(it.value) == dictionary
+        and it.value.at("kind", default: none) == "touying-new-slide"
+    ))
+    .map(it => it.location().page())
+  let navigable-pages = query(<shuimu-nav-slide>)
+    .map(it => (str(it.location().page()), true))
+    .to-dict()
+  let slides = slide-starts
+    .enumerate()
+    .filter(((_, page)) => str(page) in navigable-pages)
+    .map(((index, page)) => (
+      start: page,
+      end: slide-starts.at(index + 1, default: calc.inf),
+    ))
+
+  let section-headings = query(heading.where(level: 1)).filter(it => (
+    it.outlined
+      or (
+        it.has("label")
+          and str(it.label) in ("touying:unoutlined", "touying:hidden")
+      )
+  ))
+  section-headings
+    .enumerate()
+    .filter(((_, section-heading)) => section-heading.outlined)
+    .map(((index, section-heading)) => {
+      let next-heading = section-headings.at(index + 1, default: none)
+      let start = section-heading.location().page()
+      let end = if next-heading == none { calc.inf } else {
+        next-heading.location().page()
+      }
+      (
+        heading: section-heading,
+        start: start,
+        end: end,
+        slides: slides.filter(slide => start <= slide.start and slide.start < end),
+      )
+    })
+}
+
+/// 页眉顶部的导航栏：每章一列（章节名加一行圆点），高亮当前章节和幻灯片；放不下时整体缩小到一行。
+#let _render-mini-frame-navigation(self) = context {
+  let sections = _collect-navigation-sections()
+  if sections == () { return }
+  let current-page = here().page()
+  let is-current(item) = item.start <= current-page and current-page < item.end
+  let dot-radius = 2.5pt
+  let dot-gap = 4pt
+  let column-gutter = 1.5em
+
+  let slide-dot(slide, color) = link(
+    (page: slide.start, x: 0pt, y: 0pt), // 页坐标比 location 解析得快
+    box(circle(
+      radius: dot-radius,
+      stroke: (paint: color, thickness: 0.8pt),
+      fill: if is-current(slide) { color },
+    )),
+  )
+
+  let render-section(section) = {
+    let color = if is-current(section) {
+      self.colors.neutral-lightest
+    } else {
+      self.colors.neutral-lightest.transparentize(60%)
+    }
+    stack(
+      spacing: 0.4em,
+      link(
+        section.heading.location(),
+        text(fill: color, weight: "bold", section.heading.body),
+      ),
+      // 固定高度，没有圆点的章节也能对齐
+      box(height: 2 * dot-radius, stack(
+        dir: ltr,
+        spacing: dot-gap,
+        ..section.slides.map(slide => slide-dot(slide, color)),
+      )),
     )
   }
+
+  block(
+    width: 100%,
+    fill: self.colors.primary-dark,
+    inset: (top: 0.6em, bottom: 0.4em, x: 2em),
+    {
+      set text(size: self.store.fonts.navigation-size)
+      show strong: it => text(weight: "bold", it.body)
+      show linebreak: [ ]
+      let navigation-grid(cells) = grid(
+        columns: (auto,) * sections.len(),
+        column-gutter: column-gutter,
+        align: left + top,
+        ..cells,
+      )
+      // 在 layout 中测量才能用上前面的 set/show 规则；测量与页面无关的骨架，各页结果可被缓存。
+      layout(size => {
+        let natural-width = measure(navigation-grid(sections.map(section => stack(
+          spacing: 0.4em,
+          text(weight: "bold", section.heading.body),
+          box(width: calc.max(
+            0pt,
+            section.slides.len() * (2 * dot-radius + dot-gap) - dot-gap,
+          )),
+        )))).width
+        let navigation = navigation-grid(sections.map(render-section))
+        if natural-width <= size.width { navigation } else {
+          scale(
+            size.width / natural-width * 100%,
+            origin: top + left,
+            reflow: true,
+            box(width: natural-width, navigation),
+          )
+        }
+      })
+    },
+  )
 }
 
 
+// ───── 页眉与页脚 ─────
+
+/// 当前标题（层级不超过 slide-level），没有时为 none；需在 context 中调用。
+/// 目录页的隐藏标题只在目录页本身生效，不延续到后面的页面。
+#let _current-slide-title(self) = {
+  let current = utils.current-heading(depth: self.slide-level)
+  if current == none { return none }
+  if (
+    current.at("label", default: none) == <shuimu-outline-title>
+      and current.location().page() != here().page()
+  ) { return none }
+  utils.display-current-heading(depth: self.slide-level)
+}
+
+/// 导航栏下方的标题栏。header-title 为 auto 时取当前标题，没有标题时不显示；标题过长时缩小到一行。
+#let _render-title-bar(self) = {
+  let title-bar(title) = block(
+    width: 100%,
+    inset: (x: 1.5em),
+    fill: self.colors.primary,
+    {
+      set text(weight: "bold", size: self.store.fonts.header-title-size)
+      block(height: 1.4em, std.align(
+        left + horizon,
+        _on-primary(self, utils.fit-to-width(grow: false, 100%, [#title])),
+      ))
+    },
+  )
+  let title = self.store.header-title
+  if type(title) == function { title = title(self) }
+  if title == auto {
+    context {
+      let current-title = _current-slide-title(self)
+      if current-title != none { title-bar(current-title) }
+    }
+  } else if title != none {
+    title-bar(title)
+  }
+}
+
+/// 页脚四栏。先求值（调用函数、拼接数组），值为 none 的栏收起。
+#let _render-footer-bar(self) = {
+  let resolve(it) = {
+    if type(it) == function { it = it(self) }
+    if it == () { it = none }
+    if type(it) == array { it = _join-names(it) }
+    if it != none { [#it] }
+  }
+  let cells = (
+    (15%, self.store.footer-reporter),
+    (15%, self.store.footer-author),
+    (1fr, self.store.footer-deck-title),
+    (5em, self.store.footer-slide-counter),
+  )
+    .map(((width, it)) => (width, resolve(it)))
+    .filter(((_, it)) => it != none)
+
+  block(
+    width: 100%,
+    height: 1.5em,
+    fill: self.colors.primary,
+    _on-primary(self, grid(
+      columns: cells.map(((width, _)) => width),
+      rows: 100%,
+      inset: 1mm,
+      align: center + horizon,
+      ..cells.map(((_, it)) => utils.fit-to-width(grow: false, 100%, it)),
+    )),
+  )
+}
 
 
-/// 页面蓝图
-/// 这里定义了不同类型的幻灯片（普通页、封面、目录、章节页、结束页）的逻辑
+// ───── 幻灯片 ─────
 
-/// 1. 正文页 (Slide)
-///
-/// 继承主题默认页眉、页脚与正文对齐方式，也允许单页临时覆盖这些设置。
+/// 正文页。参数覆盖本页 self 中的设置；插入 <shuimu-nav-slide> 标记（metadata，不参与排版）供导航识别。
 #let slide(
   title: auto,
   header: auto,
@@ -281,29 +352,19 @@
   composer: auto,
   ..bodies,
 ) = touying-slide-wrapper(self => {
-  // 处理参数覆盖：如果用户传入了特定的 header/footer，覆盖全局 store
-  if align != auto {
-    self.store.align = align
-  }
-  if title != auto {
-    self.store.header-title = title
-  }
-  if header != auto {
-    self.store.slide-header = header
-  }
-  if footer != auto {
-    self.store.footer-bar = footer
-  }
+  self = utils.merge-dicts(self, config)
+  if title != auto { self.store.header-title = title }
+  if header != auto { self.store.header = header }
+  if footer != auto { self.store.footer = footer }
+  if align != auto { self.store.align = align }
   let slide-setting = body => {
     show: std.align.with(self.store.align)
     show: setting
-    // mini-frame 导航通过这个隐藏标记定位每一张物理页。
-    [#hide[#"" <touying-slide-page>]]
+    [#metadata(none) <shuimu-nav-slide>]
     body
   }
   touying-slide(
     self: self,
-    config: config,
     repeat: repeat,
     setting: slide-setting,
     composer: composer,
@@ -312,448 +373,388 @@
 })
 
 
-/// 2. 封面页 (Title Slide)
+/// 封面角色标签，按 text.lang 选择，缺省用英文。
+#let _default-role-labels = (
+  zh: (author: [作者：], reporter: [报告人：], supervisor: [导师：]),
+  en: (author: [Author:], reporter: [Presenter:], supervisor: [Supervisor:]),
+)
 
-/// 将同一角色下的多人姓名拆成固定列数的网格，避免封面人员列表过宽。
-#let _render-cover-person-grid(
-  self: none,
-  role-label,
-  person-list,
-  max-person-columns: 3,
-) = {
-  if person-list.len() == 0 {
-    none
-  } else {
-    let grid-cells = ()
+/// 封面上一个角色的人员网格：角色标签加姓名，每行最多三人。
+#let _render-cover-person-grid(self, role-label, people) = grid(
+  columns: 1 + calc.min(people.len(), 3),
+  column-gutter: 0.5em,
+  row-gutter: 0.5em,
+  ..people
+    .chunks(3)
+    .enumerate()
+    .map(((row-index, row)) => (
+      if row-index == 0 { role-label },
+      ..row.map(person => text(fill: self.colors.primary, weight: "bold", person)),
+    ))
+    .join(),
+)
 
-    let row-start = 0
-    let role-row-index = 0
-    while row-start < person-list.len() {
-      let person-row = person-list.slice(row-start, calc.min(
-        row-start + max-person-columns,
-        person-list.len(),
-      ))
+/// 封面页：标题框、作者/报告人/导师、机构和日期；命名参数临时覆盖 config-info。
+#let title-slide(
+  config: (:),
+  role-labels: (:),
+  ..overrides,
+) = touying-slide-wrapper(self => {
+  assert(
+    overrides.pos().len() == 0,
+    message: "title-slide 不接受位置参数，请用命名参数覆盖 config-info 中的字段",
+  )
+  self = utils.merge-dicts(self, config)
+  self.store.header-title = none
+  let info = self.info + overrides.named()
+  let fonts = self.store.fonts
 
-      grid-cells.push(text(fill: self.colors.neutral-darkest, if role-row-index
-        == 0 {
-        role-label
-      } else { [] }))
-      for person in person-row {
-        grid-cells.push(text(
-          fill: self.colors.primary,
-          weight: "bold",
-          person,
-        ))
-      }
-      grid-cells += ([],) * (max-person-columns - person-row.len())
-
-      row-start += max-person-columns
-      role-row-index += 1
+  let body = {
+    if info.title != none {
+      block(
+        fill: self.colors.primary,
+        inset: 1.5em,
+        radius: 0.5em,
+        breakable: false,
+        _on-primary(self, {
+          set text(weight: "bold")
+          text(size: fonts.title-slide-title-size, info.title)
+          if info.subtitle != none {
+            parbreak()
+            text(size: fonts.title-slide-subtitle-size, info.subtitle)
+          }
+        }),
+      )
     }
 
-    grid(
-      columns: (auto,) + (auto,) * max-person-columns,
-      column-gutter: 0.5em,
-      row-gutter: 0.5em,
-      ..grid-cells,
-    )
-  }
-}
-
-/// 封面页。
-#let title-slide(config: (:), ..args) = touying-slide-wrapper(self => {
-  self = utils.merge-dicts(
-    self,
-    config,
-  )
-  self.store.header-title = none // 封面不需要页眉标题
-  let presentation-info = self.info + args.named()
-
-  let ensure-array(value) = if type(value) == array { value } else { (value,) }
-
-  // 封面将每个角色渲染为一组“角色标签 + 人员姓名”行。
-  let cover-person-groups = ()
-  if "author" in presentation-info and presentation-info.author != none {
-    cover-person-groups.push(("作者：", ensure-array(presentation-info.author)))
-  }
-  if "reporter" in presentation-info and presentation-info.reporter != none {
-    cover-person-groups.push((
-      "报告人：",
-      ensure-array(presentation-info.reporter),
-    ))
-  }
-  if (
-    "supervisor" in presentation-info and presentation-info.supervisor != none
-  ) {
-    cover-person-groups.push((
-      "导师：",
-      ensure-array(presentation-info.supervisor),
-    ))
-  }
-
-  let title-slide-body = {
-    let fonts = self.store.fonts
-
-    show: std.align.with(center + horizon)
-    // 标题框
-    block(
-      fill: self.colors.primary,
-      inset: 1.5em,
-      radius: 0.5em,
-      breakable: false,
-      {
-        text(
-          size: fonts.title-slide-title-size,
-          fill: self.colors.neutral-lightest,
-          weight: "bold",
-          presentation-info.title,
-        )
-        if presentation-info.subtitle != none {
-          parbreak()
-          text(
-            size: fonts.title-slide-subtitle-size,
-            fill: self.colors.neutral-lightest,
-            weight: "bold",
-            presentation-info.subtitle,
-          )
+    context {
+      let labels = (
+        _default-role-labels.at(text.lang, default: _default-role-labels.en)
+          + role-labels
+      )
+      for role in ("author", "reporter", "supervisor") {
+        let people = info.at(role, default: none)
+        if people != none {
+          _render-cover-person-grid(self, labels.at(role), _to-array(people))
         }
-      },
-    )
-
-    // 人员列表（每个角色一行，前缀 + 姓名横排，整体居中）
-    for (role-label, person-list) in cover-person-groups {
-      align(center, _render-cover-person-grid(
-        self: self,
-        role-label,
-        person-list,
-      ))
+      }
     }
     v(0.5em)
 
-    // 机构与日期
-    if presentation-info.institution != none {
+    set text(size: fonts.title-slide-info-size)
+    if info.institution != none {
       parbreak()
-      text(size: fonts.title-slide-info-size, presentation-info.institution)
+      info.institution
     }
-    if presentation-info.date != none {
+    if info.date != none {
       parbreak()
-      text(size: fonts.title-slide-info-size, utils.display-info-date(self))
+      utils.display-info-date((..self, info: info))
     }
   }
-  touying-slide(self: self, title-slide-body)
+  touying-slide(self: self, setting: std.align.with(center + horizon), body)
 })
 
 
-
-/// 3. 目录页 (Outline Slide)
-
-/// 目录页基于一级标题生成章节列表，并链接到每个章节起点。
+/// 目录页：列出章节并链接到起点。按实测高度选择最少的栏数（最多四栏），仍放不下时整体缩小。
 #let outline-slide(
   config: (:),
   title: utils.i18n-outline-title,
 ) = touying-slide-wrapper(self => {
+  self = utils.merge-dicts(self, config)
   self.store.header-title = title
+  let fonts = self.store.fonts
+
+  // number 为 none 时只占位，不画徽标
+  let number-badge(number) = box(
+    width: 1.1em,
+    height: 1.1em,
+    radius: 50%,
+    fill: if number != none { self.colors.primary },
+    if number != none {
+      place(center + horizon, text(
+        fill: self.colors.neutral-lightest,
+        size: fonts.outline-number-size,
+        top-edge: "bounds",
+        bottom-edge: "bounds",
+        number,
+      ))
+    },
+  )
+
+  // 隐藏标题让备注面板等能取到目录页的标题；标签供 _current-slide-title 识别。
+  let hidden-heading = if title != none {
+    place(hide[#heading(
+        level: self.slide-level,
+        utils.call-or-display(self, title),
+        bookmarked: false,
+        outlined: false,
+        numbering: none,
+      ) <shuimu-outline-title>])
+  }
+
+  let outline-list = context {
+    let sections = _collect-navigation-sections()
+    if sections == () { return }
+    // 有章节编号时徽标显示编号，否则显示序号
+    let any-numbered = sections.any(section => section.heading.numbering != none)
+    set text(
+      fill: self.colors.primary-dark,
+      weight: "bold",
+      size: fonts.outline-size,
+    )
+    let items = sections
+      .enumerate()
+      .map(((index, section)) => {
+        let number = if section.heading.numbering != none {
+          str(counter(heading).at(section.heading.location()).first())
+        } else if not any-numbered {
+          str(index + 1)
+        }
+        grid(
+          columns: (auto, 1fr),
+          column-gutter: 0.5em,
+          align: left + horizon,
+          number-badge(number),
+          link(section.heading.location(), section.heading.body),
+        )
+      })
+    layout(size => {
+      let row-gutter = 1.5em.to-absolute()
+      let column-gutter = 2em.to-absolute()
+      // 按栏宽实测（长章节名会折行）得到的总高度
+      let total-height(column-count) = {
+        let column-width = (
+          (size.width - (column-count - 1) * column-gutter) / column-count
+        )
+        let item-height = calc.max(
+          ..items.map(item => measure(item, width: column-width).height),
+        )
+        let row-count = calc.ceil(items.len() / column-count)
+        row-count * item-height + (row-count - 1) * row-gutter
+      }
+      let candidates = range(1, 5)
+      let column-count = candidates.find(n => total-height(n) <= size.height)
+      if column-count == none {
+        column-count = candidates.sorted(key: total-height).first()
+      }
+      let row-count = calc.ceil(items.len() / column-count)
+      // 按列排列
+      let outline-grid = grid(
+        columns: (1fr,) * column-count,
+        column-gutter: column-gutter,
+        row-gutter: row-gutter,
+        ..range(row-count)
+          .map(row => range(column-count).map(column => items.at(
+            column * row-count + row,
+            default: none,
+          )))
+          .flatten(),
+      )
+      let height = total-height(column-count)
+      if height <= size.height { outline-grid } else {
+        // 固定排版宽度，折行才与测量一致
+        scale(
+          size.height / height * 100%,
+          origin: top + left,
+          reflow: true,
+          box(width: size.width, outline-grid),
+        )
+      }
+    })
+  }
   touying-slide(
     self: self,
-    config: config,
-    std.align(
-      self.store.align,
-      context {
-        let fonts = self.store.fonts
-
-        set text(
-          fill: self.colors.primary-dark,
-          weight: "bold",
-          size: fonts.outline-size,
-        )
-
-        let navigation-sections = _collect-navigation-sections()
-
-        if navigation-sections.len() > 0 {
-          stack(
-            dir: ttb,
-            spacing: 1.5em,
-            ..navigation-sections
-              .enumerate()
-              .map(((section-index, section)) => {
-                let section-number-badge = box(
-                  width: 1.1em,
-                  height: 1.1em,
-                  radius: 50%,
-                  fill: self.colors.primary,
-                  place(
-                    center + horizon,
-                    text(
-                      fill: self.colors.neutral-lightest,
-                      weight: "bold",
-                      size: fonts.outline-number-size,
-                      top-edge: "bounds",
-                      bottom-edge: "bounds",
-                      str(section-index + 1),
-                    ),
-                  ),
-                )
-                box(
-                  stack(
-                    dir: ltr,
-                    spacing: 0.5em,
-                    section-number-badge,
-                    link(section.heading-location, section.heading-title),
-                  ),
-                )
-              }),
-          )
-        } else {
-          [No sections found.]
-        }
-      },
-    ),
+    setting: std.align.with(self.store.align),
+    hidden-heading + outline-list,
   )
 })
 
 
-/// 4. 章节页 (New Section Slide)
-/// 本质上是带标题的目录页
-
+/// 章节页：居中显示章节名和可选说明。Touying 自动调用时只传一个位置参数 none。
 #let new-section-slide(
   config: (:),
   title: auto,
-  ..args,
+  ..bodies,
 ) = touying-slide-wrapper(self => {
-  let section-slide-body = args.pos().sum(default: none)
-
-  touying-slide(
-    self: self,
-    config: config,
-    std.align(center + horizon, {
-      let fonts = self.store.fonts
-
-      let section-title = if title != auto {
-        title
-      } else {
-        utils.display-current-heading(level: 1)
-      }
-      text(
-        fill: self.colors.primary,
-        weight: "bold",
-        size: fonts.section-title-size,
-        section-title,
-      )
-      if section-slide-body != none {
-        parbreak()
-        v(0.5em)
-        text(
-          fill: self.colors.primary,
-          weight: "bold",
-          size: fonts.section-body-size,
-          section-slide-body,
-        )
-      }
-    }),
+  assert(
+    bodies.named().len() == 0,
+    message: "new-section-slide 收到未知的命名参数：" + repr(bodies.named().keys()),
   )
+  self = utils.merge-dicts(self, config)
+  self.store.header-title = none
+  let fonts = self.store.fonts
+  let description = bodies.pos().sum(default: none)
+
+  let body = {
+    set text(fill: self.colors.primary, weight: "bold")
+    text(
+      size: fonts.section-title-size,
+      if title == auto { utils.display-current-heading(level: 1) } else { title },
+    )
+    if description != none {
+      parbreak()
+      v(0.5em)
+      text(size: fonts.section-body-size, description)
+    }
+  }
+  touying-slide(self: self, setting: std.align.with(center + horizon), body)
 })
 
 
-/// 5. 焦点页 (Focus Slide)
-
-/// 用纯色背景展示短句或 Q&A，且不计入幻灯片页码。
+/// 焦点页：主色背景，冻结页码，没有页眉页脚。
 #let focus-slide(
   config: (:),
   align: horizon + center,
   body,
 ) = touying-slide-wrapper(self => {
+  // 先合并 config 取得本页主色，最后再合并一次让用户配置优先
+  self = utils.merge-dicts(self, config)
   self = utils.merge-dicts(
     self,
     config-common(freeze-slide-counter: true),
     config-page(
       fill: self.colors.primary,
-      margin: 2em,
+      margin: 3em,
       header: none,
       footer: none,
     ),
+    config,
   )
-  set text(
-    fill: self.colors.neutral-lightest,
-    weight: "bold",
-    size: self.store.fonts.focus-size,
-  )
-  touying-slide(self: self, config: config, {
-    [#hide[#"" <touying-skip-dot>]]
-    std.align(align, body)
-  })
+  let focus-setting = body => {
+    set text(weight: "bold", size: self.store.fonts.focus-size)
+    _on-primary(self, std.align(align, body))
+  }
+  touying-slide(self: self, setting: focus-setting, body)
 })
 
 
-/// 主题入口与全局配置。
-///
-/// header-title 控制普通页页眉标题；footer-* 参数分别控制页脚中的报告人、
-/// 作者、报告标题与页码计数。
+/// 演讲者备注面板（notes-fn）：只设置配色，布局由 touying-notes 完成。
+#let _render-notes(self: none, ..args) = touying-notes(
+  self: self,
+  header: self => pad(x: 32pt, y: 16pt, _on-primary(self, text(
+    weight: "bold",
+    context _current-slide-title(self),
+  ))),
+  header-fill: self.colors.primary,
+  fill: self.colors.neutral-lightest,
+  ..args,
+)
 
+
+// ───── 主题入口 ─────
+
+/// 主题入口：组装 Touying 的页面、方法、颜色和 store 配置。
 #let shuimu-touying-theme(
   aspect-ratio: "16-9",
+  lang: "zh",
   align: horizon,
   theme-colors: shuimu-colors(),
   theme-fonts: shuimu-fonts(),
-  display-section-slides: false, // 是否显示章节页
-  header-title: self => utils.display-current-heading(depth: self.slide-level),
-  footer-reporter: self => if "reporter" in self.info
-    and self.info.reporter != none {
-    self.info.reporter
-  } else {
-    self.info.author
-  },
-
+  display-section-slides: false,
+  header-title: auto,
+  footer-reporter: self => self.info.at("reporter", default: none),
   footer-author: self => self.info.author,
-
   footer-deck-title: self => if self.info.short-title == auto {
     self.info.title
   } else {
     self.info.short-title
   },
-
   footer-slide-counter: context utils.slide-counter.display()
     + " / "
     + utils.last-slide-number,
   ..args,
   body,
 ) = {
-  let fonts = theme-fonts
-  // 定义全局页眉布局
-  let render-header(self) = {
-    set std.align(top)
-    set text(font: fonts.main)
-    stack(
-      dir: ttb, // 从上到下排列
-      spacing: 0em, // 去除中间的缝隙
-
-      // 1. 顶部的导航栏
-      _render-mini-frame-navigation(self: self),
-
-      // 2. 下面的幻灯片标题栏
-      utils.call-or-display(self, self.store.slide-header),
-    )
-  }
-
-  // 定义全局页脚布局
-  let render-footer(self) = {
-    set text(font: fonts.main, size: fonts.footer-size)
-    set std.align(center + bottom)
-    utils.call-or-display(self, self.store.footer-bar)
-  }
-
-  // 初始化 Touying 系统(组装主题)
+  let fonts = shuimu-fonts(..theme-fonts)
+  // 语言和参考文献规则放在 init 之外，Touying 的 article 模式（不调用 init）下也生效。
+  // 参考文献页通常用 `== 参考文献` 作标题，不生成自带标题；显式写出的标题也不进入导航。
+  set text(lang: lang)
+  set bibliography(title: none)
+  show bibliography: set heading(outlined: false)
   show: touying-slides.with(
     config-page(
       ..utils.page-args-from-aspect-ratio(aspect-ratio),
-      header: render-header,
-      footer: render-footer,
+      header: self => {
+        set std.align(top)
+        stack(
+          utils.call-or-display(self, self.store.navigation),
+          utils.call-or-display(self, self.store.header),
+        )
+      },
+      footer: self => {
+        set text(size: self.store.fonts.footer-size)
+        set std.align(center + bottom)
+        utils.call-or-display(self, self.store.footer)
+      },
       header-ascent: 0em,
       footer-descent: 0em,
-      margin: (top: 4.5em, bottom: 2.5em, x: 2.5em),
+      margin: (
+        // 容纳导航栏和标题栏，随两者字号变化，默认 4.5em
+        top: 1.7em + 1.4 * fonts.navigation-size + 1.4 * fonts.header-title-size,
+        bottom: 2.5em,
+        x: 2.5em,
+      ),
     ),
     config-common(
       slide-fn: slide,
-      new-section-slide-fn: if display-section-slides {
-        new-section-slide
-      } else {
-        none
-      },
-      receive-body-for-new-section-slide-fn: true,
+      notes-fn: _render-notes,
+      new-section-slide-fn: if display-section-slides { new-section-slide },
     ),
     config-methods(
       init: (self: none, body) => {
-        set text(font: fonts.main, size: fonts.body-size)
-        set list(marker: _shuimu-list-marker(primary: self.colors.primary))
-        show figure.caption: set text(size: fonts.caption-size)
-        show footnote.entry: set text(size: fonts.footnote-size)
-        show heading: set text(fill: self.colors.primary, weight: "black")
-        set super(typographic: false) // 关闭字体默认的上标样式，防止冲突
-        show link: link-element => if type(link-element.dest) == str {
-          set text(fill: self.colors.primary)
-          link-element
-        } else {
-          link-element
+        let fonts = self.store.fonts
+        set text(
+          font: fonts.main,
+          size: fonts.body-size,
+          fill: self.colors.neutral-darkest,
+        )
+        // Touying 只把 author 写入 PDF 元数据，没有 author 时用 reporter 补上
+        let reporter = self.info.at("reporter", default: none)
+        set document(
+          author: _to-array(reporter).map(it => utils.markup-text(it)),
+        ) if self.info.author == none and reporter != none
+
+        set list(marker: _list-marker(self.colors.primary))
+        show raw: set text(font: (.._to-array(fonts.mono), .._to-array(fonts.main)))
+        show math.equation: it => {
+          set text(font: (.._to-array(fonts.math), .._to-array(fonts.main)))
+          // 公式默认字重 450 会让中文回退字体选中偏粗的 Medium，只在默认字重时改回常规
+          show regex("\p{Han}+"): han => context if text.weight == 450 {
+            text(weight: "regular", han)
+          } else { han }
+          it
         }
+        show heading: set text(fill: self.colors.primary, weight: "black")
+        show figure.caption: set text(size: fonts.caption-size)
         show figure.where(kind: table): set figure.caption(position: top)
+        show footnote.entry: set text(size: fonts.footnote-size)
+        // 外链只在正文颜色的文字中染成主色，主色背景等处保持当前颜色
+        show link: it => if type(it.dest) == str {
+          context if text.fill == self.colors.neutral-darkest {
+            text(fill: self.colors.primary, it)
+          } else { it }
+        } else { it }
+        // 统一用合成上标，各字体下引文标注 [1] 效果一致
+        set super(typographic: false)
+        // 正文页的 horizon 对齐会让参考文献编号竖直居中，这里改回顶部对齐
+        show bibliography: set std.align(top)
         body
       },
       alert: utils.alert-with-primary-color,
-      titled-block: _render-titled-block,
     ),
-    config-colors(..theme-colors),
-    // 将主题配置保存到 Touying store，供页眉、页脚和单页覆盖逻辑读取。
+    config-colors(..shuimu-colors(..theme-colors)),
+    // 页眉、页脚和各页面函数从 store 读取这些配置，单页可以覆盖
     config-store(
       align: align,
       fonts: fonts,
       header-title: header-title,
+      navigation: _render-mini-frame-navigation,
+      header: _render-title-bar,
+      footer: _render-footer-bar,
       footer-reporter: footer-reporter,
       footer-author: footer-author,
       footer-deck-title: footer-deck-title,
       footer-slide-counter: footer-slide-counter,
-
-      slide-header: self => if self.store.header-title != none {
-        block(
-          width: 100%,
-          height: 1.8em,
-          fill: self.colors.primary,
-          place(
-            left + horizon,
-            text(
-              fill: self.colors.neutral-lightest,
-              weight: "bold",
-              size: self.store.fonts.header-title-size,
-              utils.call-or-display(self, self.store.header-title),
-            ),
-            dx: 1.5em,
-          ),
-        )
-      },
-
-      footer-bar: self => {
-        show strong: strong-content => strong-content.body
-        let footer-cell(fill: none, content) = rect(
-          width: 100%,
-          height: 100%,
-          inset: 1mm,
-          outset: 0mm,
-          fill: fill,
-          stroke: none,
-          std.align(horizon, text(fill: self.colors.neutral-lightest, content)),
-        )
-
-        let footer-reporter-content = utils.call-or-display(
-          self,
-          self.store.footer-reporter,
-        )
-        let footer-author-content = utils.call-or-display(
-          self,
-          self.store.footer-author,
-        )
-        let footer-title-content = utils.call-or-display(
-          self,
-          self.store.footer-deck-title,
-        )
-        let footer-counter-content = utils.call-or-display(
-          self,
-          self.store.footer-slide-counter,
-        )
-
-        grid(
-          columns: (
-            if footer-reporter-content != none { 15% } else { 0pt },
-            if footer-author-content != none { 15% } else { 0pt },
-            1fr,
-            5em,
-          ),
-          rows: 1.5em,
-          footer-cell(fill: self.colors.primary, if footer-reporter-content
-            != none { footer-reporter-content }),
-          footer-cell(fill: self.colors.primary, if footer-author-content
-            != none { footer-author-content }),
-          footer-cell(fill: self.colors.primary, footer-title-content),
-          footer-cell(fill: self.colors.primary, footer-counter-content),
-        )
-      },
     ),
     ..args,
   )
